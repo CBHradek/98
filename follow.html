@@ -1,0 +1,160 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="only light"><title>Instagram Follow Comparison</title><style>html{color-scheme:only light}*{box-sizing:border-box}body{margin:0;padding:16px;background:#c0c0c0;color:#000;font:14px Tahoma,Verdana,Arial,sans-serif}h1{font-size:23px;margin:0 0 10px}.description{line-height:1.5;margin:0 0 18px}.inputs,.results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.card{border:2px groove #eee;padding:12px;min-width:0}label{display:block;font-weight:bold;margin-bottom:8px}textarea,.result-list{width:100%;background:#fff;color:#000;border:2px inset #eee;border-radius:0;padding:10px;font:14px/1.5 Tahoma,Arial,sans-serif}textarea{min-height:220px;resize:vertical}.result-list{min-height:140px;max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}button{font:inherit;color:#000;background:#c0c0c0;border:2px solid;border-color:#fff #404040 #404040 #fff;box-shadow:1px 1px #000;padding:8px 14px;cursor:pointer;min-height:36px}button:active{border-color:#404040 #fff #fff #404040;box-shadow:none}.main-button{display:block;width:100%;margin:14px 0;font-weight:bold;min-height:44px}.result-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;line-height:1.4}.count{color:#000080}.status,.note{border:2px inset #eee;padding:10px;margin-top:12px;line-height:1.5}.note{font-size:12px}code{color:#000080}@media(max-width:600px){.inputs,.results{grid-template-columns:1fr}textarea{min-height:160px;font-size:16px}button{min-height:44px}body{padding:10px}}</style></head><body>
+<h1>Instagram Follow Comparison</h1>
+<p class="description">
+    Paste the copied Instagram text into both boxes. The page extracts lines that look like usernames
+    and ignores display names such as “Noemi Steblová”, “Simon Sikora” or “meli :)”.
+    Everything runs locally in your browser.
+  </p>
+<div class="inputs">
+<div class="card">
+<label for="followingInput">Accounts I follow</label>
+<textarea id="followingInput" placeholder="Paste your Following list here..."></textarea>
+</div>
+<div class="card">
+<label for="followersInput">Accounts following me</label>
+<textarea id="followersInput" placeholder="Paste your Followers list here..."></textarea>
+</div>
+</div>
+<button class="main-button" id="compareButton">Compare lists</button>
+<div class="results">
+<div class="card">
+<div class="result-header">
+<strong>
+          I follow them, but they do not follow me
+          <span class="count" id="notFollowingMeCount">(0)</span>
+</strong>
+<button class="copy-button" data-target="notFollowingMe">Copy</button>
+</div>
+<div class="result-list" id="notFollowingMe">No results yet.</div>
+</div>
+<div class="card">
+<div class="result-header">
+<strong>
+          They follow me, but I do not follow them
+          <span class="count" id="notFollowedByMeCount">(0)</span>
+</strong>
+<button class="copy-button" data-target="notFollowedByMe">Copy</button>
+</div>
+<div class="result-list" id="notFollowedByMe">No results yet.</div>
+</div>
+</div>
+<div class="status" id="status"></div>
+<div class="note">
+<strong>How username detection works:</strong>
+    Instagram usernames may contain lowercase letters, numbers, dots and underscores.
+    Therefore a line such as <code>vilaworship</code> is recognized even when no display name follows it.
+    Lines containing spaces, emoji or uppercase letters are treated as display names and ignored.
+  </div>
+
+<script>
+    "use strict";
+
+    function extractUsernames(rawText) {
+      const lines = rawText
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(Boolean);
+
+      const usernames = [];
+
+      for (let line of lines) {
+        // Accept pasted profile URLs as well.
+        const urlMatch = line.match(
+          /(?:https?:\/\/)?(?:www\.)?instagram\.com\/([A-Za-z0-9._]{1,30})\/?/i
+        );
+
+        if (urlMatch) {
+          line = urlMatch[1];
+        }
+
+        // Remove a leading @ if present.
+        line = line.replace(/^@/, "");
+
+        /*
+          Instagram usernames:
+          - 1 to 30 characters
+          - letters, numbers, periods and underscores
+
+          Requiring the copied line to be lowercase avoids mistaking names
+          such as "S" or "ResolvedCZ" for usernames.
+        */
+        const looksLikeUsername =
+          /^[a-z0-9._]{1,30}$/.test(line) &&
+          !line.startsWith(".") &&
+          !line.endsWith(".") &&
+          !line.includes("..");
+
+        if (looksLikeUsername) {
+          usernames.push(line.toLowerCase());
+        }
+      }
+
+      return [...new Set(usernames)];
+    }
+
+    function compareLists() {
+      const following = extractUsernames(
+        document.getElementById("followingInput").value
+      );
+
+      const followers = extractUsernames(
+        document.getElementById("followersInput").value
+      );
+
+      const followingSet = new Set(following);
+      const followersSet = new Set(followers);
+
+      const notFollowingMe = following
+        .filter(username => !followersSet.has(username))
+        .sort((a, b) => a.localeCompare(b));
+
+      const notFollowedByMe = followers
+        .filter(username => !followingSet.has(username))
+        .sort((a, b) => a.localeCompare(b));
+
+      showResult("notFollowingMe", "notFollowingMeCount", notFollowingMe);
+      showResult("notFollowedByMe", "notFollowedByMeCount", notFollowedByMe);
+
+      document.getElementById("status").textContent =
+        `Detected ${following.length} accounts in Following and ` +
+        `${followers.length} accounts in Followers.`;
+    }
+
+    function showResult(elementId, countId, usernames) {
+      document.getElementById(countId).textContent = `(${usernames.length})`;
+
+      document.getElementById(elementId).textContent =
+        usernames.length > 0
+          ? usernames.map(username => `@${username}`).join("\n")
+          : "None";
+    }
+
+    async function copyResult(targetId, button) {
+      const text = document.getElementById(targetId).textContent;
+
+      if (!text || text === "None" || text === "No results yet.") {
+        return;
+      }
+
+      try {
+        await navigator.clipboard.writeText(text);
+        const originalText = button.textContent;
+        button.textContent = "Copied";
+        setTimeout(() => {
+          button.textContent = originalText;
+        }, 1200);
+      } catch {
+        alert("Copying failed. Select the result manually.");
+      }
+    }
+
+    document
+      .getElementById("compareButton")
+      .addEventListener("click", compareLists);
+
+    document.querySelectorAll(".copy-button").forEach(button => {
+      button.addEventListener("click", () => {
+        copyResult(button.dataset.target, button);
+      });
+    });
+  </script></body></html>
